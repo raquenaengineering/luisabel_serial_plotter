@@ -107,9 +107,8 @@ class MainWindow(QMainWindow):
 	full_screen_flag = False											# to handle full screen with shortcuts
 	dataset = []														# dataset containing the data to be plotter/recorded. DO I REALLY NEED THIS DATASET HERE; OR CAN I SIMPLY RELAY ON THE DATASET OF PLOT/GRAPH?
 	log_folder = "logs"													# in the beginning, log folder, path and filename are fixed
-	log_file_name = "log_file"											# at some point, path needs to be selected by user.
+	log_file_name = "log"											# at some point, path needs to be selected by user.
 	log_file_type = ".csv"												# file extension
-	n_logs = 0															# ???
 	log_full_path = None												# this variable will be the one used to record 
 	timeouts = 0														# ???
 	parsing_style = "arduino"											# defines the parsing style, for now Arduino, or EMG
@@ -309,12 +308,14 @@ class MainWindow(QMainWindow):
 		path = os.getcwd()
 		print("current path:")
 		print(path)
-		fullpath = path +'/'+ self.log_folder +'/'+ self.log_file_name + self.log_file_type
+		base_path = path +'/'+ self.log_folder +'/'+ self.log_file_name + time.strftime("_%Y-%m-%d_%H-%M-%S")
+		fullpath = base_path + self.log_file_type
+		n = 2
+		while os.path.exists(fullpath):									# several recordings within the same second
+			fullpath = base_path + '_' + str(n) + self.log_file_type
+			n = n + 1
 		print("Full file path")
 		print(fullpath)
-		if os.path.exists(fullpath):
-			fullpath = path +'/'+ self.log_folder +'/'+ self.log_file_name + str(self.n_logs) + self.log_file_type
-			self.n_logs = self.n_logs + 1
 		
 		self.log_full_path = fullpath;
 
