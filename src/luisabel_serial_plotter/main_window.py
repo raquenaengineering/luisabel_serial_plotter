@@ -268,6 +268,8 @@ class MainWindow(QMainWindow):
 		self.status_bar = QStatusBar()
 		self.setStatusBar(self.status_bar)
 		self.status_bar.showMessage("Not Connected")
+		self.terminal_widget.connected_signal.connect(self.on_terminal_connected)			# keep the status bar up to date
+		self.terminal_widget.disconnected_signal.connect(self.on_terminal_disconnected)
 		# 3. write text saying no serial port is connected
 		
 		# show and done #		
@@ -644,6 +646,18 @@ class MainWindow(QMainWindow):
 		self.error_type = None											# cleaning unhnandled errors flags. 
 
 
+	def on_terminal_connected(self):
+		"""
+		Called when the serial/socket widget connects, updates the status bar
+		"""
+		self.status_bar.showMessage("Connected")
+
+	def on_terminal_disconnected(self):
+		"""
+		Called when the serial/socket widget disconnects, updates the status bar
+		"""
+		self.status_bar.showMessage("Not Connected")
+
 	def set_serial_widget(self):
 		print("Setting serial widget for communication")
 		self.set_terminal_widget(serial_widget)
@@ -688,6 +702,8 @@ class MainWindow(QMainWindow):
 		self.terminal_widget.new_lines.connect(self.on_data_lines)
 		self.layoutV1.addWidget(self.terminal_widget)
 		self.status_bar.showMessage("Not Connected")
+		self.terminal_widget.connected_signal.connect(self.on_terminal_connected)			# keep the status bar up to date
+		self.terminal_widget.disconnected_signal.connect(self.on_terminal_disconnected)
 
 	# check all themes and use lambda functions may be an option to use more themes #
 	def set_dark_theme(self):
