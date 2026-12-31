@@ -16,14 +16,37 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 '''
 
+import argparse
 import sys
 
 from luisabel_serial_plotter.main_window import QApplication, MainWindow
 
+def parse_arguments(argv):
+    parser = argparse.ArgumentParser(
+        prog="luisabel",
+        description="Serial/socket plotter with CSV recording.",
+        allow_abbrev=False,
+    )
+    parser.add_argument(
+        "--time",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="add a column with the reception time to recorded files (default: on)",
+    )
+    parser.add_argument(
+        "--header",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="start recorded files with a line containing the column names (default: on)",
+    )
+    return parser.parse_known_args(argv)                # anything unknown is left to Qt
+
+
 def main():
-    app = QApplication(sys.argv)
+    args, qt_args = parse_arguments(sys.argv[1:])
+    app = QApplication(sys.argv[:1] + qt_args)
     app.setStyle("Fusion")
-    mw = MainWindow()
+    mw = MainWindow(record_time=args.time, record_header=args.header)
     return app.exec()
 
 

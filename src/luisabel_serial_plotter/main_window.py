@@ -5,6 +5,7 @@ import random										# random numbers
 import os											# dealing with directories
 
 import csv
+from datetime import datetime
 import numpy as np 									# required to handle multidimensional arrays/matrices
 
 import logging
@@ -115,15 +116,22 @@ class MainWindow(QMainWindow):
 	read_buffer = ""													# if change to default parsing emg style: read_buffer = [], all chars read from serial come here, should it go somewhere else?
 	recording = False													# flag to start/stop recording.
 	n_recorded = 0														# number of dataset rows already handled by the recording.
+	header_pending = False												# the current log file still needs its header line
+	channel_labels = []													# names of the channels, as received with the latest data
 	first_toggles = 0													# used to check the toggles which contain data on start graphing.
 	n_data_points = POINTS_PER_PLOT										# defaults to the POINTS_PER_PLOT value
 	parser = parsers.parsers()											# create a parser to use it later on
 
 	# constructor # 
-	def __init__(self):
-				
+	def __init__(self, record_time = True, record_header = True):
+		"""
+		:param record_time: add a column with the reception time to the recorded files
+		:param record_header: start the recorded files with a line containing the column names
+		"""
 		super().__init__()
-		
+
+		self.record_time = record_time
+		self.record_header = record_header
 		self.init_dataset()
 
 
@@ -422,6 +430,7 @@ class MainWindow(QMainWindow):
 		"""
 		self.set_logfile()
 		self.n_recorded = len(self.dataset)								# only record data arriving from now on
+		self.header_pending = self.record_header						# written together with the first data, as the names are known then
 		self.recording = True
 		
 	def stop_recording(self):
@@ -441,8 +450,16 @@ class MainWindow(QMainWindow):
 		"""
 		new_data = self.dataset[self.n_recorded:]
 		if(len(new_data) > 0):
+			header = list(self.channel_labels)
+			if(self.record_time == True):
+				header = ["time"] + header
+				new_times = self.dataset_times[self.n_recorded:]
+				new_data = [[t.isoformat(sep = ' ', timespec = 'milliseconds')] + row for t, row in zip(new_times, new_data)]
 			with open(self.log_full_path, mode = 'a', newline = '') as csv_file:
 				dataset_writer = csv.writer(csv_file, delimiter = ',')	# standard way to write to csv file
+				if(self.header_pending == True):
+					dataset_writer.writerow(header)
+					self.header_pending = False
 				dataset_writer.writerows(new_data)
 			self.n_recorded = self.n_recorded + len(new_data)
 
@@ -483,6 +500,7 @@ class MainWindow(QMainWindow):
 				# ~ self.dataset.pop()
 			logging.debug(len(self.dataset))
 			self.dataset = self.dataset[self.n_data_points:]					# removes the first "self.n_data_points" values from the dataset.
+			self.dataset_times = self.dataset_times[self.n_data_points:]
 			self.n_recorded = max(0, self.n_recorded - self.n_data_points)		# rows moved, so the recording position moves too
 			logging.debug(len(self.dataset))
 			self.plot_frame.dataset = self.dataset
@@ -499,6 +517,7 @@ class MainWindow(QMainWindow):
 
 			if labels:
 				self.plot_frame.set_channels_labels(labels)
+				self.channel_labels = labels
 				labels_changed = True
 
 			if values:
@@ -517,6 +536,7 @@ class MainWindow(QMainWindow):
 		# print("values =")
 		# print(values)
 		self.dataset.append(values)  # appends all channels together
+		self.dataset_times.append(datetime.now())
 		# enabling corresponding toggles #
 		for i in range(my_graph.MAX_PLOTS):  # this may not be the greatest option. it's fine.
 			try:
@@ -552,12 +572,14 @@ class MainWindow(QMainWindow):
 
 	def init_dataset(self):
 		self.dataset = []
+		self.dataset_times = []											# reception time of each row of the dataset
 
 	def clear_dataset(self):	
 		if(self.recording == True):
 			self.save_new_data()										# don't lose data which wasn't saved yet
 		# initializing empty dataset #
 		self.dataset = []
+		self.dataset_times = []
 		self.n_recorded = 0
 
 	def on_port_error(self,e):											# triggered by the serial thread, shows a window saying port is used by sb else.

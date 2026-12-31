@@ -15,6 +15,23 @@ This is the recommended method for most users in case the executable file releas
 as it automatically handles dependencies and provides a stable, 
 versioned release of the application.
 
+## Recording
+
+The record button saves the incoming data as CSV files in the folder `logs`, inside the folder LuIsabel was started from. 
+By default, each file starts with the column names, and each row starts with the time at which it was received:
+
+```
+time,Temp,CO2
+2026-12-31 15:42:10.125,21.5,800.0
+```
+
+Both can be switched off separately:
+
+```
+luisabel --no-time      # no time column
+luisabel --no-header    # no line with the column names
+```
+
 ## Dependencies
 
 + Python 3.14
