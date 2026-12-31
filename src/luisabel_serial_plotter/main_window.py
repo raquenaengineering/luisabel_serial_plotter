@@ -115,6 +115,7 @@ class MainWindow(QMainWindow):
 	parsing_style = "arduino"											# defines the parsing style, for now Arduino, or EMG
 	read_buffer = ""													# if change to default parsing emg style: read_buffer = [], all chars read from serial come here, should it go somewhere else?
 	recording = False													# flag to start/stop recording.
+	n_recorded = 0														# number of dataset rows already handled by the recording.
 	first_toggles = 0													# used to check the toggles which contain data on start graphing.
 	n_data_points = POINTS_PER_PLOT										# defaults to the POINTS_PER_PLOT value
 	parser = parsers.parsers()											# create a parser to use it later on
@@ -139,7 +140,6 @@ class MainWindow(QMainWindow):
 		self.record_timer = QTimer()
 		self.record_timer.timeout.connect(self.on_record_timer)			# will be enabled / disabled via button
 		self.record_timer.start(self.PERIOD_RECORD_TIMER)				# deploys data onto file once a second
-		self.record_timer.stop()
 
 
 
@@ -420,6 +420,7 @@ class MainWindow(QMainWindow):
 		:return:
 		"""
 		self.set_logfile()
+		self.n_recorded = len(self.dataset)								# only record data arriving from now on
 		self.recording = True
 		
 	def stop_recording(self):
@@ -428,7 +429,21 @@ class MainWindow(QMainWindow):
 		Resets recording flag, so no more data is stored.
 		:return:
 		"""
+		if(self.recording == True):
+			self.save_new_data()										# save what arrived since the last timer tick
 		self.recording = False
+
+	def save_new_data(self):
+		"""
+		Appends only the rows which aren't in the log file yet.
+		:return: None
+		"""
+		new_data = self.dataset[self.n_recorded:]
+		if(len(new_data) > 0):
+			with open(self.log_full_path, mode = 'a', newline = '') as csv_file:
+				dataset_writer = csv.writer(csv_file, delimiter = ',')	# standard way to write to csv file
+				dataset_writer.writerows(new_data)
+			self.n_recorded = self.n_recorded + len(new_data)
 
 	def on_record_timer(self):
 		"""
@@ -449,10 +464,7 @@ class MainWindow(QMainWindow):
 			# ~ print("Transposed data")
 			# ~ print(np_data_t)
 			# ~ print(SEPARATOR)
-			with open(self.log_full_path, mode = 'a', newline = '') as csv_file:	# "log_file.csv" if will probably smash the data after first write!!!
-				dataset_writer = csv.writer(csv_file, delimiter = ',')				# standard way to write to csv file
-				for value in self.dataset[0:self.n_data_points]:						# only record the first "POINT_PER_PLOT" data points.
-					dataset_writer.writerow(value)
+			self.save_new_data()
 		
 		# t = time.time()
 		# dt = t-t0
@@ -470,6 +482,7 @@ class MainWindow(QMainWindow):
 				# ~ self.dataset.pop()
 			logging.debug(len(self.dataset))
 			self.dataset = self.dataset[self.n_data_points:]					# removes the first "self.n_data_points" values from the dataset.
+			self.n_recorded = max(0, self.n_recorded - self.n_data_points)		# rows moved, so the recording position moves too
 			logging.debug(len(self.dataset))
 			self.plot_frame.dataset = self.dataset
 			#self.clear_dataset()	# doesn't make any difference
@@ -540,8 +553,11 @@ class MainWindow(QMainWindow):
 		self.dataset = []
 
 	def clear_dataset(self):	
+		if(self.recording == True):
+			self.save_new_data()										# don't lose data which wasn't saved yet
 		# initializing empty dataset #
 		self.dataset = []
+		self.n_recorded = 0
 
 	def on_port_error(self,e):											# triggered by the serial thread, shows a window saying port is used by sb else.
 

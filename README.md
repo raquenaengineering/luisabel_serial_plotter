@@ -29,6 +29,13 @@ versioned release of the application.
 + [re_pyqt_widgets](https://github.com/raquenaengineering/re_pyqt_widgets/)
 + [pyqt_common_resources](https://github.com/raquenaengineering/pyqt_common_resources)
 
+## Tests
+
+```
+pip install -e ".[test]"
+pytest
+```
+
 ## Many thanks to:
 
 + Qt Development team:

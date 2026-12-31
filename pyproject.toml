@@ -26,6 +26,9 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 
+[project.optional-dependencies]
+test = ["pytest"]
+
 [project.urls]
 Homepage = "https://github.com/raquenaengineering/luisabel_serial_plotter"
 
@@ -36,6 +39,9 @@ luisabel = "luisabel_serial_plotter.main:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["luisabel_serial_plotter*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 # here to include logos and pictures for distribution #
 [tool.setuptools.package-data]
