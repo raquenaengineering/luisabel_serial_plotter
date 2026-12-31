@@ -5,6 +5,7 @@ import random										# random numbers
 import os											# dealing with directories
 
 import csv
+from datetime import datetime
 import numpy as np 									# required to handle multidimensional arrays/matrices
 
 import logging
@@ -107,23 +108,30 @@ class MainWindow(QMainWindow):
 	full_screen_flag = False											# to handle full screen with shortcuts
 	dataset = []														# dataset containing the data to be plotter/recorded. DO I REALLY NEED THIS DATASET HERE; OR CAN I SIMPLY RELAY ON THE DATASET OF PLOT/GRAPH?
 	log_folder = "logs"													# in the beginning, log folder, path and filename are fixed
-	log_file_name = "log_file"											# at some point, path needs to be selected by user.
+	log_file_name = "log"											# at some point, path needs to be selected by user.
 	log_file_type = ".csv"												# file extension
-	n_logs = 0															# ???
 	log_full_path = None												# this variable will be the one used to record 
 	timeouts = 0														# ???
 	parsing_style = "arduino"											# defines the parsing style, for now Arduino, or EMG
 	read_buffer = ""													# if change to default parsing emg style: read_buffer = [], all chars read from serial come here, should it go somewhere else?
 	recording = False													# flag to start/stop recording.
+	n_recorded = 0														# number of dataset rows already handled by the recording.
+	header_pending = False												# the current log file still needs its header line
+	channel_labels = []													# names of the channels, as received with the latest data
 	first_toggles = 0													# used to check the toggles which contain data on start graphing.
 	n_data_points = POINTS_PER_PLOT										# defaults to the POINTS_PER_PLOT value
 	parser = parsers.parsers()											# create a parser to use it later on
 
 	# constructor # 
-	def __init__(self):
-				
+	def __init__(self, record_time = True, record_header = True):
+		"""
+		:param record_time: add a column with the reception time to the recorded files
+		:param record_header: start the recorded files with a line containing the column names
+		"""
 		super().__init__()
-		
+
+		self.record_time = record_time
+		self.record_header = record_header
 		self.init_dataset()
 
 
@@ -139,7 +147,6 @@ class MainWindow(QMainWindow):
 		self.record_timer = QTimer()
 		self.record_timer.timeout.connect(self.on_record_timer)			# will be enabled / disabled via button
 		self.record_timer.start(self.PERIOD_RECORD_TIMER)				# deploys data onto file once a second
-		self.record_timer.stop()
 
 
 
@@ -309,12 +316,14 @@ class MainWindow(QMainWindow):
 		path = os.getcwd()
 		print("current path:")
 		print(path)
-		fullpath = path +'/'+ self.log_folder +'/'+ self.log_file_name + self.log_file_type
+		base_path = path +'/'+ self.log_folder +'/'+ self.log_file_name + time.strftime("_%Y-%m-%d_%H-%M-%S")
+		fullpath = base_path + self.log_file_type
+		n = 2
+		while os.path.exists(fullpath):									# several recordings within the same second
+			fullpath = base_path + '_' + str(n) + self.log_file_type
+			n = n + 1
 		print("Full file path")
 		print(fullpath)
-		if os.path.exists(fullpath):
-			fullpath = path +'/'+ self.log_folder +'/'+ self.log_file_name + str(self.n_logs) + self.log_file_type
-			self.n_logs = self.n_logs + 1
 		
 		self.log_full_path = fullpath;
 
@@ -420,6 +429,8 @@ class MainWindow(QMainWindow):
 		:return:
 		"""
 		self.set_logfile()
+		self.n_recorded = len(self.dataset)								# only record data arriving from now on
+		self.header_pending = self.record_header						# written together with the first data, as the names are known then
 		self.recording = True
 		
 	def stop_recording(self):
@@ -428,7 +439,29 @@ class MainWindow(QMainWindow):
 		Resets recording flag, so no more data is stored.
 		:return:
 		"""
+		if(self.recording == True):
+			self.save_new_data()										# save what arrived since the last timer tick
 		self.recording = False
+
+	def save_new_data(self):
+		"""
+		Appends only the rows which aren't in the log file yet.
+		:return: None
+		"""
+		new_data = self.dataset[self.n_recorded:]
+		if(len(new_data) > 0):
+			header = list(self.channel_labels)
+			if(self.record_time == True):
+				header = ["time"] + header
+				new_times = self.dataset_times[self.n_recorded:]
+				new_data = [[t.isoformat(sep = ' ', timespec = 'milliseconds')] + row for t, row in zip(new_times, new_data)]
+			with open(self.log_full_path, mode = 'a', newline = '') as csv_file:
+				dataset_writer = csv.writer(csv_file, delimiter = ',')	# standard way to write to csv file
+				if(self.header_pending == True):
+					dataset_writer.writerow(header)
+					self.header_pending = False
+				dataset_writer.writerows(new_data)
+			self.n_recorded = self.n_recorded + len(new_data)
 
 	def on_record_timer(self):
 		"""
@@ -449,10 +482,7 @@ class MainWindow(QMainWindow):
 			# ~ print("Transposed data")
 			# ~ print(np_data_t)
 			# ~ print(SEPARATOR)
-			with open(self.log_full_path, mode = 'a', newline = '') as csv_file:	# "log_file.csv" if will probably smash the data after first write!!!
-				dataset_writer = csv.writer(csv_file, delimiter = ',')				# standard way to write to csv file
-				for value in self.dataset[0:self.n_data_points]:						# only record the first "POINT_PER_PLOT" data points.
-					dataset_writer.writerow(value)
+			self.save_new_data()
 		
 		# t = time.time()
 		# dt = t-t0
@@ -470,6 +500,8 @@ class MainWindow(QMainWindow):
 				# ~ self.dataset.pop()
 			logging.debug(len(self.dataset))
 			self.dataset = self.dataset[self.n_data_points:]					# removes the first "self.n_data_points" values from the dataset.
+			self.dataset_times = self.dataset_times[self.n_data_points:]
+			self.n_recorded = max(0, self.n_recorded - self.n_data_points)		# rows moved, so the recording position moves too
 			logging.debug(len(self.dataset))
 			self.plot_frame.dataset = self.dataset
 			#self.clear_dataset()	# doesn't make any difference
@@ -485,6 +517,7 @@ class MainWindow(QMainWindow):
 
 			if labels:
 				self.plot_frame.set_channels_labels(labels)
+				self.channel_labels = labels
 				labels_changed = True
 
 			if values:
@@ -503,6 +536,7 @@ class MainWindow(QMainWindow):
 		# print("values =")
 		# print(values)
 		self.dataset.append(values)  # appends all channels together
+		self.dataset_times.append(datetime.now())
 		# enabling corresponding toggles #
 		for i in range(my_graph.MAX_PLOTS):  # this may not be the greatest option. it's fine.
 			try:
@@ -538,10 +572,15 @@ class MainWindow(QMainWindow):
 
 	def init_dataset(self):
 		self.dataset = []
+		self.dataset_times = []											# reception time of each row of the dataset
 
 	def clear_dataset(self):	
+		if(self.recording == True):
+			self.save_new_data()										# don't lose data which wasn't saved yet
 		# initializing empty dataset #
 		self.dataset = []
+		self.dataset_times = []
+		self.n_recorded = 0
 
 	def on_port_error(self,e):											# triggered by the serial thread, shows a window saying port is used by sb else.
 
